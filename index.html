@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>骰子連鎖產生器</title>
+<style>
+  :root {
+    --bg: #1e1e2e;
+    --panel: #2a2a3d;
+    --text: #f0f0f0;
+    --dim-text: #9a9ab0;
+    --accent: #7aa2f7;
+    --accent-hover: #5c82d6;
+    --success: #4caf50;
+    --fail: #e05252;
+    --bar-bg: #44475a;
+    --log-bg: #111119;
+    --log-text: #c0c0d0;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft JhengHei", "Segoe UI", sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 24px 12px;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 560px;
+  }
+
+  h1 {
+    text-align: center;
+    color: var(--accent);
+    font-size: 1.6rem;
+    margin: 4px 0 8px;
+  }
+
+  .entropy-status {
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--dim-text);
+    margin-bottom: 18px;
+    min-height: 1.2em;
+  }
+
+  label {
+    font-weight: bold;
+    display: block;
+    margin-bottom: 6px;
+  }
+
+  textarea {
+    width: 100%;
+    min-height: 110px;
+    background: var(--log-bg);
+    color: var(--log-text);
+    border: none;
+    border-radius: 6px;
+    padding: 10px;
+    font-family: "Consolas", monospace;
+    font-size: 0.95rem;
+    resize: vertical;
+  }
+
+  .buttons {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 18px 0;
+  }
+
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+
+  button:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+
+  button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  button:disabled {
+    background: #555568;
+    color: #9a9aa8;
+    cursor: not-allowed;
+  }
+
+  .values-panel {
+    background: var(--panel);
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+  }
+
+  .values-panel .round {
+    color: var(--dim-text);
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+  }
+
+  .values-panel div.value-row {
+    font-weight: bold;
+    padding: 3px 0;
+    font-size: 1.02rem;
+  }
+
+  .rolling {
+    color: var(--accent) !important;
+  }
+
+  .result {
+    text-align: center;
+    font-weight: bold;
+    font-size: 1.05rem;
+    min-height: 3em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    white-space: pre-line;
+    padding: 8px;
+    margin-bottom: 14px;
+  }
+
+  .result.success { color: var(--success); }
+  .result.fail { color: var(--fail); }
+
+  .log-box {
+    background: var(--log-bg);
+    color: var(--log-text);
+    border-radius: 8px;
+    padding: 10px 12px;
+    height: 220px;
+    overflow-y: auto;
+    font-family: "Consolas", monospace;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>骰子連鎖產生器</h1>
+  <div class="entropy-status" id="entropyStatus">正在取得亂數種子...</div>
+
+  <label for="behaviorInput">輸入你的行為清單（一行一個）：</label>
+  <textarea id="behaviorInput" placeholder="例如：&#10;唱歌&#10;跳舞&#10;伏地挺身十下"></textarea>
+
+  <div class="buttons">
+    <button id="btn1">① 擲出 N</button>
+    <button id="btn2" disabled>② 擲出條件</button>
+    <button id="btn3" disabled>③ 擲出行為</button>
+    <button id="btn4" disabled>④ 擲出最終結果</button>
+  </div>
+
+  <div class="values-panel">
+    <div class="round" id="roundLabel">第 1 輪</div>
+    <div class="value-row" id="nLabel">N：--</div>
+    <div class="value-row" id="directionLabel">條件：--</div>
+    <div class="value-row" id="behaviorALabel">條件成立時：--</div>
+    <div class="value-row" id="behaviorBLabel">條件不成立時：--</div>
+    <div class="value-row" id="newRollLabel">新骰子：--</div>
+  </div>
+
+  <div class="result" id="resultLabel">按下①開始這一輪</div>
+
+  <div class="log-box" id="logBox"></div>
+</div>
+
+<script>
+  // ---------- 亂數：session 開始時只跟 drand 要一次種子，之後全部用本地 seeded PRNG ----------
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  let rng = Math.random;
+
+  async function sha256ToSeed(str) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    const bytes = new Uint8Array(buf);
+    return ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  }
+
+  async function initEntropy() {
+    const statusEl = document.getElementById("entropyStatus");
+    const localBytes = crypto.getRandomValues(new Uint32Array(2));
+    try {
+      const resp = await fetch("https://drand.cloudflare.com/public/latest");
+      if (!resp.ok) throw new Error("bad status " + resp.status);
+      const data = await resp.json();
+      const combined = `${data.randomness}:${localBytes[0].toString(16)}${localBytes[1].toString(16)}`;
+      const seed = await sha256ToSeed(combined);
+      rng = mulberry32(seed);
+      statusEl.textContent =
+        `本輪種子來源：Cloudflare League of Entropy（drand round #${data.round}）+ 本地安全亂數`;
+    } catch (e) {
+      const seed = (localBytes[0] ^ localBytes[1]) >>> 0;
+      rng = mulberry32(seed);
+      statusEl.textContent = "本輪種子來源：本地安全亂數（drand 連線失敗，已自動 fallback）";
+    }
+  }
+
+  function randInt(min, max) {
+    const span = max - min + 1;
+    return min + Math.floor(rng() * span);
+  }
+
+  // ---------- 遊戲邏輯 ----------
+  function rollD20() { return randInt(1, 20); }
+  function spinWheel() { return randInt(0, 1) === 0 ? "以上" : "以下"; }
+  function checkCondition(newRoll, n, direction) {
+    return direction === "以上" ? newRoll >= n : newRoll <= n;
+  }
+  function getBehaviors() {
+    return document.getElementById("behaviorInput").value
+      .split("\n").map(s => s.trim()).filter(s => s.length > 0);
+  }
+
+  let roundNum = 1;
+  let currentN = null, currentDirection = null, behaviorA = null, behaviorB = null;
+
+  const els = {
+    entropyStatus: document.getElementById("entropyStatus"),
+    behaviorInput: document.getElementById("behaviorInput"),
+    btn1: document.getElementById("btn1"),
+    btn2: document.getElementById("btn2"),
+    btn3: document.getElementById("btn3"),
+    btn4: document.getElementById("btn4"),
+    roundLabel: document.getElementById("roundLabel"),
+    nLabel: document.getElementById("nLabel"),
+    directionLabel: document.getElementById("directionLabel"),
+    behaviorALabel: document.getElementById("behaviorALabel"),
+    behaviorBLabel: document.getElementById("behaviorBLabel"),
+    newRollLabel: document.getElementById("newRollLabel"),
+    resultLabel: document.getElementById("resultLabel"),
+    logBox: document.getElementById("logBox"),
+  };
+
+  function log(message) {
+    els.logBox.textContent += message + "\n";
+    els.logBox.scrollTop = els.logBox.scrollHeight;
+  }
+
+  function setButtons(state) {
+    els.btn1.disabled = !state.b1;
+    els.btn2.disabled = !state.b2;
+    els.btn3.disabled = !state.b3;
+    els.btn4.disabled = !state.b4;
+  }
+
+  function animate(el, candidates, finalText, done, steps = 14, baseDelay = 35) {
+    let i = 0;
+    el.classList.add("rolling");
+    function tick() {
+      if (i >= steps) {
+        el.classList.remove("rolling");
+        el.textContent = finalText;
+        if (done) done();
+        return;
+      }
+      el.textContent = candidates[Math.floor(Math.random() * candidates.length)];
+      i++;
+      setTimeout(tick, baseDelay + i * 5);
+    }
+    tick();
+  }
+
+  els.btn1.onclick = () => {
+    setButtons({ b1: false, b2: false, b3: false, b4: false });
+    currentDirection = null; behaviorA = null; behaviorB = null;
+    els.directionLabel.textContent = "條件：--";
+    els.behaviorALabel.textContent = "條件成立時：--";
+    els.behaviorBLabel.textContent = "條件不成立時：--";
+    els.newRollLabel.textContent = "新骰子：--";
+    els.resultLabel.className = "result";
+    els.resultLabel.textContent = "擲骰中...";
+    log(`\n--- 第 ${roundNum} 輪 ---`);
+
+    const finalN = rollD20();
+    const candidates = Array.from({ length: 20 }, (_, i) => `N：${i + 1}`);
+    animate(els.nLabel, candidates, `N：${finalN}`, () => {
+      currentN = finalN;
+      log(`第一步 → D20 骰出 N = ${finalN}`);
+      els.resultLabel.textContent = "按下②擲出條件";
+      setButtons({ b1: true, b2: true, b3: false, b4: false });
+    });
+  };
+
+  els.btn2.onclick = () => {
+    setButtons({ b1: false, b2: false, b3: false, b4: false });
+    const finalDirection = spinWheel();
+    animate(els.directionLabel, ["條件：以上", "條件：以下"], `條件：${finalDirection}`, () => {
+      currentDirection = finalDirection;
+      log(`第二步 → 轉盤結果：${finalDirection}`);
+      els.resultLabel.textContent = "按下③擲出行為";
+      setButtons({ b1: false, b2: true, b3: true, b4: false });
+    });
+  };
+
+  els.btn3.onclick = () => {
+    const behaviors = getBehaviors();
+    if (behaviors.length === 0) {
+      alert("請先在上方輸入至少一個行為（一行一個）。");
+      return;
+    }
+    setButtons({ b1: false, b2: false, b3: false, b4: false });
+
+    const indexA = randInt(0, behaviors.length - 1);
+    let indexB = indexA;
+    if (behaviors.length > 1) {
+      const rawB = randInt(0, behaviors.length - 2);
+      indexB = rawB < indexA ? rawB : rawB + 1;
+    }
+    const finalA = behaviors[indexA];
+    const finalB = behaviors[indexB];
+
+    let doneCount = 0;
+    function onOneDone() {
+      doneCount++;
+      if (doneCount === 2) {
+        behaviorA = finalA; behaviorB = finalB;
+        log(`第三步 → 擲出行為：條件成立→「${finalA}」／條件不成立→「${finalB}」`);
+        if (behaviors.length === 1) {
+          log("（行為清單只有一項，成立/不成立會執行同一個行為，建議輸入至少兩項）");
+        }
+        els.resultLabel.textContent = "按下④擲出最終結果";
+        setButtons({ b1: false, b2: false, b3: true, b4: true });
+      }
+    }
+    animate(els.behaviorALabel, behaviors.map(b => `條件成立時：${b}`), `條件成立時：${finalA}`, onOneDone);
+    animate(els.behaviorBLabel, behaviors.map(b => `條件不成立時：${b}`), `條件不成立時：${finalB}`, onOneDone);
+  };
+
+  els.btn4.onclick = () => {
+    setButtons({ b1: false, b2: false, b3: false, b4: false });
+    const newRoll = rollD20();
+    const candidates = Array.from({ length: 20 }, (_, i) => `新骰子：${i + 1}`);
+    animate(els.newRollLabel, candidates, `新骰子：${newRoll}`, () => {
+      const triggered = checkCondition(newRoll, currentN, currentDirection);
+      log(`擲出新骰子：${newRoll}`);
+
+      let resultText;
+      if (triggered) {
+        resultText = `條件成立！新骰子擲出 ${newRoll}（符合 ${currentN} ${currentDirection}）\n → 執行行為：「${behaviorA}」`;
+        els.resultLabel.className = "result success";
+      } else {
+        resultText = `條件不成立。新骰子擲出 ${newRoll}（不符合 ${currentN} ${currentDirection}）\n → 改執行行為：「${behaviorB}」`;
+        els.resultLabel.className = "result fail";
+      }
+      els.resultLabel.textContent = resultText;
+      log(resultText.replace("\n", " "));
+
+      roundNum++;
+      els.roundLabel.textContent = `第 ${roundNum} 輪`;
+      setButtons({ b1: true, b2: false, b3: false, b4: false });
+    });
+  };
+
+  log("=== 骰子連鎖產生器 ===");
+  initEntropy();
+</script>
+</body>
+</html>
