@@ -70,6 +70,32 @@
     resize: vertical;
   }
 
+  .manual-n-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+
+  .manual-n-row label {
+    font-weight: normal;
+    font-size: 0.9rem;
+    color: var(--dim-text);
+    margin-bottom: 0;
+  }
+
+  .manual-n-row input {
+    width: 70px;
+    background: var(--log-bg);
+    color: var(--text);
+    border: 1px solid var(--bar-bg);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-family: "Consolas", monospace;
+    font-size: 0.95rem;
+  }
+
   .buttons {
     display: flex;
     gap: 8px;
@@ -165,6 +191,11 @@
   <label for="behaviorInput">輸入你的行為清單（一行一個）：</label>
   <textarea id="behaviorInput" placeholder="例如：&#10;唱歌&#10;跳舞&#10;伏地挺身十下"></textarea>
 
+  <div class="manual-n-row">
+    <label for="manualN">手動設定 N（留空 = 隨機骰 1-20）：</label>
+    <input type="number" id="manualN" min="1" max="20" placeholder="1-20">
+  </div>
+
   <div class="buttons">
     <button id="btn1">① 擲出 N</button>
     <button id="btn2" disabled>② 擲出條件</button>
@@ -246,6 +277,7 @@
   const els = {
     entropyStatus: document.getElementById("entropyStatus"),
     behaviorInput: document.getElementById("behaviorInput"),
+    manualN: document.getElementById("manualN"),
     btn1: document.getElementById("btn1"),
     btn2: document.getElementById("btn2"),
     btn3: document.getElementById("btn3"),
@@ -290,6 +322,17 @@
   }
 
   els.btn1.onclick = () => {
+    const manualRaw = els.manualN.value.trim();
+    let manualN = null;
+    if (manualRaw !== "") {
+      const parsed = Number(manualRaw);
+      if (!Number.isInteger(parsed) || parsed < 1 || parsed > 20) {
+        alert("手動設定的 N 必須是 1 到 20 之間的整數。");
+        return;
+      }
+      manualN = parsed;
+    }
+
     setButtons({ b1: false, b2: false, b3: false, b4: false });
     currentDirection = null; behaviorA = null; behaviorB = null;
     els.directionLabel.textContent = "條件：--";
@@ -297,9 +340,18 @@
     els.behaviorBLabel.textContent = "條件不成立時：--";
     els.newRollLabel.textContent = "新骰子：--";
     els.resultLabel.className = "result";
-    els.resultLabel.textContent = "擲骰中...";
     log(`\n--- 第 ${roundNum} 輪 ---`);
 
+    if (manualN !== null) {
+      currentN = manualN;
+      els.nLabel.textContent = `N：${manualN}`;
+      log(`第一步 → 手動設定 N = ${manualN}`);
+      els.resultLabel.textContent = "按下②擲出條件";
+      setButtons({ b1: true, b2: true, b3: false, b4: false });
+      return;
+    }
+
+    els.resultLabel.textContent = "擲骰中...";
     const finalN = rollD20();
     const candidates = Array.from({ length: 20 }, (_, i) => `N：${i + 1}`);
     animate(els.nLabel, candidates, `N：${finalN}`, () => {

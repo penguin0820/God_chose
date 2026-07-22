@@ -50,6 +50,21 @@ class DiceGameGUI:
         )
         self.behavior_input.pack(pady=(5, 0), fill="x")
 
+        # 手動設定 N
+        manual_n_frame = tk.Frame(root, bg=BG_COLOR)
+        manual_n_frame.pack(padx=20, pady=(10, 0), fill="x")
+
+        tk.Label(
+            manual_n_frame, text="手動設定 N（留空 = 隨機骰 1-20）：", bg=BG_COLOR,
+            fg=DIM_TEXT_COLOR, font=("Microsoft JhengHei", 10)
+        ).pack(side="left")
+
+        self.manual_n_entry = tk.Entry(
+            manual_n_frame, width=6, bg="#111119", fg=TEXT_COLOR,
+            font=("Consolas", 11), insertbackground=TEXT_COLOR, relief="flat"
+        )
+        self.manual_n_entry.pack(side="left", padx=(8, 0), ipady=3)
+
         # 步驟按鈕
         btn_frame = tk.Frame(root, bg=BG_COLOR)
         btn_frame.pack(pady=15)
@@ -150,19 +165,33 @@ class DiceGameGUI:
         return [line.strip() for line in raw.splitlines() if line.strip()]
 
     def roll_n(self):
-        self.current_n, n_source = roll_d20()
+        manual_text = self.manual_n_entry.get().strip()
+        manual_n = None
+        if manual_text:
+            if not manual_text.isdigit() or not (1 <= int(manual_text) <= 20):
+                messagebox.showwarning("N 超出範圍", "手動設定的 N 必須是 1 到 20 之間的整數。")
+                return
+            manual_n = int(manual_text)
+
         self.current_direction = None
         self.current_behavior_a = None
         self.current_behavior_b = None
 
-        self.n_label.config(text=f"N：{self.current_n}")
         self.direction_label.config(text="條件：--")
         self.behavior_a_label.config(text="條件成立時：--")
         self.behavior_b_label.config(text="條件不成立時：--")
         self.result_label.config(text="按下②擲出條件", fg=TEXT_COLOR)
 
         self.log(f"\n--- 第 {self.round_num} 輪 ---")
-        self.log(f"第一步 → D20 骰出 N = {self.current_n}（來源：{n_source}）")
+
+        if manual_n is not None:
+            self.current_n = manual_n
+            self.log(f"第一步 → 手動設定 N = {self.current_n}")
+        else:
+            self.current_n, n_source = roll_d20()
+            self.log(f"第一步 → D20 骰出 N = {self.current_n}（來源：{n_source}）")
+
+        self.n_label.config(text=f"N：{self.current_n}")
 
         self.btn2.config(state="normal")
         self.btn3.config(state="disabled")
